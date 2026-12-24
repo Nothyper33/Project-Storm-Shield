@@ -1,0 +1,218 @@
+{
+  "config_version": 2,
+  "max_mission_minutes": 90,
+  "webhook_url": "",
+  "theme": "dark",
+  "check_every_seconds": 30,
+  "fast_check_every_seconds": 8,
+  "timer_wait_seconds": 60,
+  "ident_max_tries": 8,
+  "recount_guard_minutes": 10,
+  "notifications": true,
+  "status_toast_every_minutes": 0,
+  "monitor": 1,
+  "scale": 0.5,
+  "min_result_seconds": 90,
+  "min_unknown_seconds": 180,
+  "start_confirm_checks": 2,
+  "bypass_seconds": 120,
+  "duplicate_window_minutes": 5,
+  "only_when_fortnite_focused": true,
+  "screenshot_every_minutes": 5,
+  "attach_result_screenshot": true,
+  "screenshot_width": 1280,
+  "cleanup_after_minutes": 30,
+  "win_words": [
+    "victory",
+    "mission complete"
+  ],
+  "loss_words": [
+    "defeat",
+    "mission failed"
+  ],
+  "zones": [
+    "Stonewood",
+    "Plankerton",
+    "Canny Valley",
+    "Twine Peaks"
+  ],
+  "mission_types": [
+    "Retrieve the Data",
+    "Rescue the Survivors",
+    "Ride the Lightning",
+    "Build the Radar Grid",
+    "Fight the Storm",
+    "Evacuate the Shelter",
+    "Deliver the Bomb",
+    "Repair the Shelter",
+    "Destroy the Encampments",
+    "Eliminate and Collect",
+    "Launch the Rocket",
+    "Resupply"
+  ],
+  "subtitle_hints": {
+    "evacuate the survivors": "Rescue the Survivors"
+  },
+  "regions": {
+    "tabs": [
+      0.2,
+      0.07,
+      0.8,
+      0.13
+    ],
+    "level": [
+      0.765,
+      0.02,
+      0.83,
+      0.065
+    ],
+    "menu_mission": [
+      0.04,
+      0.14,
+      0.32,
+      0.27
+    ],
+    "hero_label": [
+      0.025,
+      0.305,
+      0.15,
+      0.35
+    ],
+    "hero_name": [
+      0.15,
+      0.365,
+      0.26,
+      0.405
+    ],
+    "load_header": [
+      0.03,
+      0.02,
+      0.2,
+      0.07
+    ],
+    "load_name": [
+      0.03,
+      0.08,
+      0.45,
+      0.15
+    ],
+    "hud_timer": [
+      0.38,
+      0.05,
+      0.62,
+      0.15
+    ],
+    "hud_box": [
+      0.005,
+      0.125,
+      0.21,
+      0.58
+    ],
+    "subtitles": [
+      0.25,
+      0.75,
+      0.75,
+      0.83
+    ],
+    "res_header": [
+      0.3,
+      0.015,
+      0.7,
+      0.12
+    ],
+    "banner": [
+      0.3,
+      0.11,
+      0.7,
+      0.28
+    ],
+    "igm_tabs": [
+      0.0,
+      0.0,
+      0.32,
+      0.075
+    ],
+    "igm_panel": [
+      0.01,
+      0.085,
+      0.3,
+      0.22
+    ],
+    "ld_card": [
+      0.02,
+      0.09,
+      0.3,
+      0.15
+    ],
+    "ld_name": [
+      0.07,
+      0.16,
+      0.3,
+      0.205
+    ],
+    "ld_ab1": [
+      0.33,
+      0.115,
+      0.5,
+      0.165
+    ],
+    "ld_ab2": [
+      0.555,
+      0.115,
+      0.73,
+      0.165
+    ],
+    "ld_ab3": [
+      0.78,
+      0.115,
+      0.97,
+      0.165
+    ],
+    "ld_g1": [
+      0.07,
+      0.855,
+      0.3,
+      0.905
+    ],
+    "ld_g2": [
+      0.55,
+      0.855,
+      0.78,
+      0.905
+    ]
+  },
+  "hotbar": {
+    "F": [
+      1157,
+      901,
+      1244,
+      988
+    ],
+    "1": [
+      1256,
+      908,
+      1342,
+      995
+    ],
+    "2": [
+      1344,
+      908,
+      1430,
+      995
+    ],
+    "3": [
+      1432,
+      908,
+      1518,
+      995
+    ]
+  },
+  "hotkeys": {
+    "pause": "ctrl+alt+shift+p",
+    "screenshot": "ctrl+alt+shift+s",
+    "dashboard": "ctrl+alt+shift+d",
+    "status": "ctrl+alt+shift+i",
+    "scan": "ctrl+alt+shift+l",
+    "quit": "ctrl+alt+shift+q"
+  }
+}

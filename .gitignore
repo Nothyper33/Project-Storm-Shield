@@ -1,0 +1,27 @@
+# --- your private settings and data: NEVER commit these (config.json holds your Discord webhook) ---
+config.json
+screen_state.json
+weapons.json
+run.bat
+.env
+
+# --- generated while the tracker runs ---
+/screenshots/
+test_frame.png
+tessdata/
+
+# --- Python / build output ---
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.spec
+
+# --- editors / OS ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
