@@ -22,7 +22,7 @@ from PIL import ImageTk
 import screen_tracker as st
 
 APP_TITLE = "Project Storm Shield"
-APP_VERSION = "0.2.0"
+APP_VERSION = "1.1.0"
 
 PALETTES = {
     "dark": dict(bg="#12101c", side="#0c0a14", card="#1b1829", card2="#252135", hover="#2f2a45", border="#2d2944",
@@ -107,11 +107,11 @@ SETTINGS = [
 ]
 REGION_NAMES = {
     "tabs": "Menu tab bar", "level": "Account level (menus)", "menu_mission": "Mission name (map / lobby)",
-    "hero_label": "Hero loadout label", "hero_name": "Hero name", "load_header": "Loading screen title",
+    "hero_label": "Hero loadout label", "hero_name": "Hero name", "hero_icon": "Hero role icon", "load_header": "Loading screen title",
     "load_name": "Loading screen mission name", "hud_timer": "Mission timer", "hud_box": "Objectives bar",
     "subtitles": "Subtitles", "res_header": "Results header (VICTORY!)", "banner": "Reward / quest banner",
     "igm_tabs": "In-game menu tabs (Tab)", "igm_panel": "Objectives tab: mission panel",
-    "ld_card": "Loadout tab: hero rarity / class", "ld_name": "Loadout tab: hero name",
+    "ld_card": "Loadout tab: hero rarity / class", "ld_name": "Loadout tab: hero name", "ld_icon": "Loadout tab: role icon",
     "ld_ab1": "Loadout tab: ability 1", "ld_ab2": "Loadout tab: ability 2", "ld_ab3": "Loadout tab: ability 3",
     "ld_g1": "Loadout tab: gadget 1", "ld_g2": "Loadout tab: gadget 2",
 }
@@ -250,11 +250,23 @@ class Field:
 
 # ---------------------------------------------------------------- the window
 class App(tk.Tk):
+    def _set_icon(self):
+        folder = os.path.join(st.BASE, "assets")
+        try:
+            if sys.platform == "win32":
+                self.iconbitmap(default=os.path.join(folder, "icon.ico"))       # default= covers dialogs too
+            else:
+                self._icon = tk.PhotoImage(file=os.path.join(folder, "icon.png"))
+                self.iconphoto(True, self._icon)
+        except tk.TclError:
+            pass                                                                # missing icon: keep the standard one
+
     def __init__(self):
         super().__init__()
         self.cfg = st.load_config()
         self.c = PALETTES.get(self.cfg.get("theme"), PALETTES["dark"])
         self.title(APP_TITLE)
+        self._set_icon()
         self.geometry("1120x740")
         self.minsize(1040, 640)
         self.configure(bg=self.c["bg"])
@@ -988,6 +1000,11 @@ def main():
     try:                                              # crisp text on high-DPI screens (Windows)
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
+    try:                                              # own taskbar icon instead of Python's (Windows)
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Nothyper33.ProjectStormShield")
     except Exception:
         pass
     App().mainloop()

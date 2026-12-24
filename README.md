@@ -41,7 +41,7 @@ servers, and does not read or change the game in any way.
 
 ## Download
 
-Get **Project Storm Shield** from [Nothyper33/Project-Storm-Shield on GitHub](https://github.com/Nothyper33/Project-Storm-Shield/releases/tag/v1.0.0 "Here"):
+Get **Project Storm Shield** from [Nothyper33/Project-Storm-Shield on GitHub](https://github.com/Nothyper33/Project-Storm-Shield/releases/latest "Latest release"):
 
 ### Option 1: Prebuilt Windows App (`.exe`)
 1. Open the [Releases page](https://github.com/Nothyper33/Project-Storm-Shield/releases "Project-Storm-Shield GitHub Releases").
@@ -59,7 +59,7 @@ Get **Project Storm Shield** from [Nothyper33/Project-Storm-Shield on GitHub](ht
 
 ### Option 3: Git Clone
 ```powershell
-git clone https://github.com
+git clone https://github.com/Nothyper33/Project-Storm-Shield
 cd Project-Storm-Shield
 pip install -r requirements.txt
 python stw_app.py
@@ -140,7 +140,7 @@ it.** [`config.example.json`](config.example.json) lists every option with its d
 | Problem | Fix |
 |---|---|
 | `TesseractNotFoundError` | Install Tesseract in `C:\Program Files\Tesseract-OCR`. |
-| `Failed loading language 'eng'` | Download `eng.traineddata` into a `tessdata` folder next to the app (see Install). |
+| `Failed loading language 'eng'` | The app downloads the file itself on the first check. If that fails, put [`eng.traineddata`](https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata) in a `tessdata` folder next to the app. |
 | `No module named tkinter` | Reinstall Python with *tcl/tk and IDLE* ticked. |
 | Nothing is detected | Fortnite must be the active window. Run `python screen_tracker.py --test` during a mission. |
 | A shortcut does not work | Another program uses it. The startup notification names it; change it in Settings. |
@@ -184,3 +184,6 @@ of the game. Use it at your own discretion.
 ## License
 
 [MIT](LICENSE)
+
+
+This is an unofficial fan project, not affiliated with or endorsed by Epic Games. Fortnite, its logos and icons belong to Epic Games and are not covered by the MIT licence.

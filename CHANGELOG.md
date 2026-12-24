@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+- The app has its own icon.
+- The hero role (Constructor, Outlander, Soldier, Ninja) is recognised from the icon in front of the hero name.
+- Fixed an extra "R" in front of hero names (the role icon was being read as a letter).
+
+## 0.2.1
+- Fixed `Failed loading language 'eng'`: a missing English language file is now downloaded automatically.
+
 ## 0.2.0
 - New desktop window (dark and light theme): dashboard, settings page, advanced screen areas, weapons, log.
 - Every mission is a session with an id (#1, #2, ...). It is counted once, when its victory or defeat screen appears.

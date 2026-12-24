@@ -18,7 +18,7 @@ Usage:
 Hotkeys while it runs (global, work inside Fortnite): Ctrl+Alt+Shift + P pause/resume, S screenshot now,
 D refresh dashboard, I status notification, Q quit. Change them in config.json ("hotkeys").
 """
-import argparse, base64, copy, ctypes, difflib, json, os, queue, re, subprocess, sys, threading, time
+import argparse, base64, copy, ctypes, difflib, hashlib, json, os, queue, re, subprocess, sys, threading, time
 from ctypes import wintypes
 from datetime import datetime, timezone
 from xml.sax.saxutils import escape
@@ -40,10 +40,38 @@ TESS = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 if os.path.exists(TESS):
     pytesseract.pytesseract.tesseract_cmd = TESS
 
-# If Tesseract's own English data is missing, a "tessdata" folder next to this script is used instead.
+# Tesseract needs eng.traineddata to read English. It is looked for next to the app, then in TESSDATA_PREFIX,
+# then in Tesseract's own folder. If it is in none of them, it is downloaded next to the app (once, about 4 MB).
 LOCAL_TESSDATA = os.path.join(BASE, "tessdata")
-if os.path.exists(os.path.join(LOCAL_TESSDATA, "eng.traineddata")):
-    os.environ["TESSDATA_PREFIX"] = LOCAL_TESSDATA
+ENG_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata"
+ENG_SHA256 = "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+_language_ready = False
+
+def ensure_language_data():
+    """Point Tesseract at a folder that has eng.traineddata, downloading the file if there is none."""
+    global _language_ready
+    if _language_ready:
+        return
+    folders = [LOCAL_TESSDATA, os.environ.get("TESSDATA_PREFIX"), os.path.join(os.path.dirname(TESS), "tessdata")]
+    folder = next((d for d in folders if d and os.path.isfile(os.path.join(d, "eng.traineddata"))
+                   and os.path.getsize(os.path.join(d, "eng.traineddata")) > 0), None)
+    if folder is None:
+        try:
+            r = requests.get(ENG_URL, timeout=60)
+            r.raise_for_status()
+            if hashlib.sha256(r.content).hexdigest() != ENG_SHA256:
+                raise ValueError("the downloaded file is damaged")
+            os.makedirs(LOCAL_TESSDATA, exist_ok=True)
+            part = os.path.join(LOCAL_TESSDATA, "eng.traineddata.part")
+            with open(part, "wb") as out:
+                out.write(r.content)
+            os.replace(part, os.path.join(LOCAL_TESSDATA, "eng.traineddata"))
+        except Exception as e:
+            raise RuntimeError(f"The English language file is missing and could not be downloaded ({e}). "
+                               f"Download {ENG_URL} and put it in {LOCAL_TESSDATA}") from e
+        folder = LOCAL_TESSDATA
+    os.environ["TESSDATA_PREFIX"] = folder
+    _language_ready = True
 
 # Screen regions as fractions of the screen (left, top, right, bottom). Tuned for 1920x1080.
 DEFAULT_REGIONS = {
@@ -52,6 +80,7 @@ DEFAULT_REGIONS = {
     "menu_mission": (0.04, 0.14, 0.32, 0.27),    # mission name + "Zone - Stonewood" (map/lobby)
     "hero_label":   (0.025, 0.305, 0.15, 0.35),  # "HERO LOADOUT" (lobby)
     "hero_name":    (0.15, 0.365, 0.26, 0.405),  # hero name (lobby)
+    "hero_icon":    (0.12, 0.355, 0.19, 0.415),  # where the role icon may be (lobby)
     "load_header":  (0.03, 0.02, 0.20, 0.07),    # "Your Mission is ..." (loading screen)
     "load_name":    (0.03, 0.08, 0.45, 0.15),    # mission name on loading screen
     "hud_timer":    (0.38, 0.05, 0.62, 0.15),    # "Time Until Extraction 19:54" (in mission)
@@ -63,6 +92,7 @@ DEFAULT_REGIONS = {
     "igm_panel":    (0.01, 0.085, 0.30, 0.22),   # Objectives tab: mission name, "Twine Peaks | 76"
     "ld_card":      (0.02, 0.09, 0.30, 0.15),    # Loadout tab: hero rarity + class ("LEGENDARY | OUTLANDER")
     "ld_name":      (0.07, 0.16, 0.30, 0.205),   # Loadout tab: hero name
+    "ld_icon":      (0.065, 0.15, 0.12, 0.22),   # Loadout tab: role icon in front of the hero name
     "ld_ab1":       (0.33, 0.115, 0.50, 0.165),  # Loadout tab: ability 1
     "ld_ab2":       (0.555, 0.115, 0.73, 0.165), # Loadout tab: ability 2
     "ld_ab3":       (0.78, 0.115, 0.97, 0.165),  # Loadout tab: ability 3
@@ -210,6 +240,7 @@ def grab(sct, cfg):
 
 def ocr_lines(img, box, psm=6, scale=3):
     """OCR one region of the screen. Returns the non-empty lines as read."""
+    ensure_language_data()
     w, h = img.size
     c = img.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
     c = ImageOps.grayscale(c).resize((c.width * scale, c.height * scale), Image.LANCZOS)
@@ -218,6 +249,7 @@ def ocr_lines(img, box, psm=6, scale=3):
 
 def read_lines(img, scale=0.5):
     """OCR the whole screen (calibration view only). Lines are lowercased/simplified."""
+    ensure_language_data()
     if scale != 1:
         img = img.resize((int(img.width * scale), int(img.height * scale)))
     gray = ImageOps.autocontrast(ImageOps.grayscale(img))
@@ -307,6 +339,57 @@ def clean_hero(lines):
     name = re.sub(r"[^A-Za-z'\" ]", "", " ".join(tokens)).strip()
     return smart_title(name) if len(name) >= 3 else None
 
+# ---------- hero role icon (the small white symbol in front of the hero name) ----------
+ROLES = ("constructor", "outlander", "soldier", "ninja")
+_role_icons = None
+
+def _whiteness(img):
+    """1.0 where a pixel is white, 0.0 where it is coloured or dark, so the card colour does not matter."""
+    a = np.asarray(img.convert("RGB"), dtype=np.float32).min(axis=2)
+    return np.clip((a - 130) / 90, 0, 1)
+
+def role_icons():
+    """The four example icons in assets/roles, cut down to the symbol itself."""
+    global _role_icons
+    if _role_icons is None:
+        _role_icons = {}
+        for role in ROLES:
+            path = os.path.join(BASE, "assets", "roles", role + ".png")
+            if os.path.isfile(path):
+                m = _whiteness(Image.open(path))
+                ys, xs = np.where(m > 0.5)
+                _role_icons[role] = Image.fromarray((m[ys.min():ys.max() + 1, xs.min():xs.max() + 1] * 255).astype(np.uint8))
+    return _role_icons
+
+def find_role(img, box, threshold=0.77):
+    """Look for a role icon inside `box`. Returns (role, right edge as a fraction of the width) or (None, None)."""
+    w, h = img.size
+    left, top = int(box[0] * w), int(box[1] * h)
+    area = _whiteness(img.crop((left, top, int(box[2] * w), int(box[3] * h))))
+    best = (threshold, None, None)
+    for role, icon in role_icons().items():
+        for size in range(16, 35):                                # symbol height in pixels at 1080p
+            th = round(size * h / 1080)
+            tw = round(icon.width * th / icon.height)
+            if th > area.shape[0] or tw > area.shape[1]:
+                continue
+            t = np.asarray(icon.resize((tw, th), Image.LANCZOS), dtype=np.float32) / 255
+            t = t - t.mean()
+            win = np.lib.stride_tricks.sliding_window_view(area, t.shape)
+            var = (win ** 2).sum(axis=(2, 3)) - win.sum(axis=(2, 3)) ** 2 / t.size
+            score = (win * t).sum(axis=(2, 3)) / np.sqrt(np.maximum(var, 1e-3) * (t ** 2).sum())
+            y, x = np.unravel_index(score.argmax(), score.shape)
+            if score[y, x] > best[0]:
+                best = (float(score[y, x]), role, (left + x + tw) / w)
+    return best[1], best[2]
+
+def read_hero_name(img, box, icon_area):
+    """Read a hero name, starting after the role icon so the icon is not read as a letter."""
+    role, right = find_role(img, icon_area)
+    if role:
+        box = (right + 3 / 1920, box[1], box[2], box[3])
+    return clean_hero(ocr_lines(img, box)[:1]), role
+
 def parse_timer(lines):
     m = re.search(r"\b(\d{1,2}):(\d{2})\b", " ".join(lines))
     return m.group(0) if m else None
@@ -356,11 +439,12 @@ def read_loadout(img, cfg):
     R = cfg["regions"]
     head = " ".join(ocr_lines(img, R["ld_card"])).lower()
     cls = next((c for c in ("outlander", "soldier", "ninja", "constructor") if c in head), None)
-    hero = clean_hero(ocr_lines(img, R["ld_name"])[:1]) if cls else None
-    if not hero or len(hero) < 5:
+    hero, role = read_hero_name(img, R["ld_name"], R["ld_icon"])
+    cls = role or cls                     # the icon decides; the card text is the fallback
+    if not cls or not hero or len(hero) < 5:
         return None
     rarity = next((r for r in ("mythic", "legendary", "epic", "rare", "uncommon", "common") if r in head), None)
-    abilities = [_nice(" ".join(ocr_lines(img, R[k])[:1])) for k in ("ld_ab1", "ld_ab2", "ld_ab3")]
+    abilities = [_nice(" ".join(ocr_lines(img, R[k])[:1])).replace(".S.LE.", ".S.I.E.") for k in ("ld_ab1", "ld_ab2", "ld_ab3")]
     gadgets = [_nice(" ".join(ocr_lines(img, R[k]))) for k in ("ld_g1", "ld_g2")]
     return {"hero": hero, "class": cls.title(), "rarity": rarity.title() if rarity else None,
             "abilities": [a for a in abilities if len(a) >= 3], "gadgets": [g for g in gadgets if len(g) >= 3]}
@@ -476,7 +560,7 @@ def observe(img, cfg, state, now):
         obs["menu_mission"] = parse_menu_mission(ocr_lines(img, R["menu_mission"]), known, cfg["zones"])
         obs["hero_screen"] = "loadout" in " ".join(ocr_lines(img, R["hero_label"])).lower()
         if obs["hero_screen"]:
-            obs["hero"] = clean_hero(ocr_lines(img, R["hero_name"]))
+            obs["hero"] = read_hero_name(img, R["hero_name"], R["hero_icon"])[0]
         return obs
 
     igm = " ".join(ocr_lines(img, R["igm_tabs"])).lower()                        # the Tab menu inside a mission
