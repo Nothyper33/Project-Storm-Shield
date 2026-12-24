@@ -11,7 +11,7 @@ A Windows app that tracks your **Fortnite: Save the World** progress and keeps a
 It works by **reading your screen**, the same way OBS captures it. It does not log in to Epic, does not call Epic's
 servers, and does not read or change the game in any way.
 
-![Dashboard](docs/screenshots/dashboard.png)
+![Dashboard](docs/screenshots/dashboard1.png)
 
 *The screenshots show sample data.*
 
@@ -29,7 +29,7 @@ servers, and does not read or change the game in any way.
   notifications while you play.
 - Saved screenshots are deleted automatically after 30 minutes.
 
-![Settings](docs/screenshots/settings.png)
+![Settings](docs/screenshots/settings3.png)
 
 ## Requirements
 
