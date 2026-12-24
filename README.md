@@ -39,21 +39,33 @@ servers, and does not read or change the game in any way.
 - Fortnite at **1920x1080**, windowed or borderless, in **English**
 - A Discord server where you can create a webhook
 
-## Install
+## Download
 
+Get **Project Storm Shield** from [Nothyper33/Project-Storm-Shield on GitHub](https://github.com/Nothyper33/Project-Storm-Shield/releases/tag/v1.0.0 "Here"):
+
+### Option 1: Prebuilt Windows App (`.exe`)
+1. Open the [Releases page](https://github.com/Nothyper33/Project-Storm-Shield/releases "Project-Storm-Shield GitHub Releases").
+2. Download the latest Windows `.zip` archive under **Assets**.
+3. Extract the folder and run `Storm Shield.exe`.
+
+### Option 2: Source Code ZIP
+1. Click the green **Code** button at the top of the repository.
+2. Select **Download ZIP** and extract it to a folder on your PC.
+3. Install dependencies:
+   ```powershell
+   pip install -r requirements.txt
+   ```
+4. Launch the app with `start_app.bat` (or `python stw_app.py`).
+
+### Option 3: Git Clone
 ```powershell
-git clone https://github.com/Nothyper33/Project-Storm-Shield.git
+git clone https://github.com
 cd Project-Storm-Shield
 pip install -r requirements.txt
+python stw_app.py
 ```
 
-If Tesseract complains that it can't load the language `eng`, download the English data next to the app (no admin
-rights needed):
 
-```powershell
-mkdir tessdata
-Invoke-WebRequest -Uri https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata -OutFile tessdata\eng.traineddata
-```
 
 ### Create the webhook
 
