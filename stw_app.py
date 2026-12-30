@@ -77,6 +77,10 @@ SETTINGS = [
         ("recount_guard_minutes", "Ignore a results screen if a mission was counted less than this long ago (minutes)", "int",
          {"min": 0, "help": "Only used if a mission start was never seen."}),
     ]),
+    ("Endurance", [
+        ("endurance_watch", "Watch Storm Shield Endurance runs", "bool",
+         {"help": "Wave progress, wargame warnings and knocked-down pings. It only reads the screen."}),
+    ]),
     ("Mission clips", [
         ("record_clips", "Post a short video when a mission ends", "bool",
          {"help": "The last seconds are held in memory. The file is deleted once it is sent."}),

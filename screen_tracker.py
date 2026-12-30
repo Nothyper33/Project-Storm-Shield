@@ -29,6 +29,7 @@ import pytesseract
 import requests
 from PIL import Image, ImageOps
 
+import endurance
 from recorder import Recorder, write_clip
 from wincap import GameWindow
 
@@ -114,6 +115,10 @@ DEFAULT_HOTKEYS = {"pause": "ctrl+alt+shift+p", "screenshot": "ctrl+alt+shift+s"
 
 DEFAULT_CONFIG = {
     "config_version": 2,                # bumped when screen areas change: older saved areas are refreshed
+    "endurance_watch": True,            # follow Storm Shield Endurance runs (reads the screen only)
+    "endurance_wargames": {             # warned one wave ahead. This is the Stonewood list from the wiki
+        "9": "Wargames: Denied", "15": "Safety Zone (stay inside a mini shield)", "20": "Tornado",
+        "25": "Hot Spots (lava)", "30": "Mist Pods (destroy them quickly)"},
     "max_mission_minutes": 90,          # a mission can't last longer than this; anything older is treated as leftover
     "webhook_url": "",                  # your Discord webhook (keep it private; DISCORD_WEBHOOK_URL also works)
     "theme": "dark",                    # app window colours: dark or light (needs an app restart)
@@ -173,7 +178,7 @@ DEFAULT_STATE = {
     "learned": [],        # mission names learned from results screens
     "wins": 0, "losses": 0, "unknown": 0, "seconds": 0, "by_type": {},
     "last": None, "level": None, "hero": None, "cand": {},
-    "quests": 0, "last_banner": None, "weapon_secs": {}, "last_ping": None,
+    "quests": 0, "last_banner": None, "weapon_secs": {}, "last_ping": None, "endurance": None, "endurance_last": None,
 }
 
 
@@ -911,6 +916,9 @@ def dashboard_embed(state):
         {"name": "Weapons Held Longest", "value": weap_txt, "inline": False},
         {"name": "Latest Mission", "value": last_txt, "inline": False},
     ]
+    extra = endurance.dashboard_text(state)
+    if extra:
+        fields.insert(7, {"name": "Endurance", "value": extra, "inline": False})
     return {"title": "📈 STW Progress", "color": 0x7B5CFF, "fields": fields,
             "footer": {"text": "Auto-updated from screen"},
             "timestamp": datetime.now(timezone.utc).isoformat()}
@@ -1180,6 +1188,54 @@ class Tracker:
                 return None
         return grab(sct, self.cfg)
 
+    def _endurance(self, img, now):
+        """Follow an Endurance run. Returns True while one is on screen or just ended."""
+        cfg, state, webhook = self.cfg, self.state, self.webhook
+        was = state.get("endurance")
+        r = endurance.read(img, ocr_lines, bool(was))
+        last = state.get("endurance_last")
+        if not was and r["wave"] is None:
+            if not (last and not last.get("score") and now - last["end"] < 180):
+                return False
+            r = endurance.read(img, ocr_lines, True)          # the score screen follows the splash
+            r.update(wave=None, knocked=False, completed=None)
+        menu = False
+        if was and r["wave"] is None:
+            tabs = " ".join(ocr_lines(img, cfg["regions"]["tabs"])).lower()
+            menu = sum(k in tabs for k in ("quests", "armory", "locker", "shop", "exchange")) >= 3
+        events = endurance.update(state, r, menu, cfg, now)
+        run = state.get("endurance")
+        sess = active_session(state)
+        if run and sess:                                      # seen first as a normal mission: not one
+            sess.update(status="dropped", end=now)
+        if run or events:
+            state.update(phase="results" if not run else "menu", session=None, cur_type=None, cur_start=None,
+                         menu_streak=0, need_lobby=not run)
+        for e in events:
+            path = save_shot(img, cfg, "endurance") if e["shot"] else None
+            with self.discord:
+                publish(webhook, state, cfg, embed={"description": e["text"], "color": e["color"]},
+                        path=path, ping=e["ping"])
+            self.log(e["text"])
+            if e["ping"] and not e["end"]:
+                notify("Endurance", e["text"].replace("*", ""), cfg)
+            if e["end"] and self.recorder and path:
+                threading.Thread(target=self._clip, args=(e["text"],), daemon=True).start()
+        if run and cfg["screenshot_every_minutes"] > 0 and now - self.last_shot >= cfg["screenshot_every_minutes"] * 60:
+            path = save_shot(img, cfg, "progress")
+            with self.discord:
+                publish(webhook, state, cfg, embed={"description": f"📸 Endurance · wave {run['wave']}/30",
+                                                    "color": 0x7B5CFF}, path=path, ping=True)
+            self.last_shot, events = now, events + [None]
+        sig = endurance.dashboard_text(state)
+        if events or sig != self.last_sig:
+            with self.discord:
+                upsert_dashboard(webhook, state, bottom=bool(events))
+            self.last_sig = sig
+            save_state(state)
+        cleanup(cfg)
+        return bool(run or events)
+
     def _clip(self, text):
         """Wait for the end of the clip, encode it, post it and delete it. Runs beside the tracker."""
         rec = self.recorder
@@ -1235,6 +1291,8 @@ class Tracker:
             if not self.seen_fortnite:
                 notify("Fortnite detected", "Tracking is active.", cfg)
                 self.seen_fortnite = True
+            if cfg["endurance_watch"] and self._endurance(full, now):
+                return                               # a run is followed here, not by the mission logic
             obs = observe(full, cfg, state, now)
             # The screen is read all the time, but the mission logic counts checks ("seen twice in a row"),
             # so it keeps its own slower pace unless something short-lived is on screen.

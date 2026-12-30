@@ -222,5 +222,13 @@
   "clip_fps": 10,
   "clip_width": 1280,
   "track_when_tabbed_out": true,
-  "ping": "@everyone"
+  "ping": "@everyone",
+  "endurance_watch": true,
+  "endurance_wargames": {
+    "9": "Wargames: Denied",
+    "15": "Safety Zone (stay inside a mini shield)",
+    "20": "Tornado",
+    "25": "Hot Spots (lava)",
+    "30": "Mist Pods (destroy them quickly)"
+  }
 }
