@@ -17,7 +17,7 @@ servers, and does not read or change the game in any way.
 
 ## Features
 
-- **Discord dashboard** that is the first message in your channel and is edited in place, so it always stays at the top:
+- **Discord dashboard** that is reposted after each new message, so it always stays at the bottom:
   account level, hero and loadout, missions played, wins/losses, time in missions, quests, weapons held longest.
 - **A message for every finished mission**, with the results screen attached, and one for every completed quest.
 - **Every mission gets an id (#1, #2, ...)** and is counted once, when its victory or defeat screen appears.
@@ -55,7 +55,7 @@ Get **Project Storm Shield** from [Nothyper33/Project-Storm-Shield on GitHub](ht
    ```powershell
    pip install -r requirements.txt
    ```
-4. Launch the app with `start_app.bat` (or `python stw_app.py`).
+4. Launch the app with `Storm Shield.exe` (or `python stw_app.py`).
 
 ### Option 3: Git Clone
 ```powershell
@@ -78,7 +78,7 @@ Use an **empty channel**, so the dashboard becomes the first message and stays a
 python stw_app.py
 ```
 
-(or double-click `start_app.bat`). Open **Settings**, paste the webhook URL, press **Save settings**, then **Start**.
+(or double-click `Storm Shield.exe`). Open **Settings**, paste the webhook URL, press **Save settings**, then **Start**.
 Play as normal. Pressing **Check screen now** while the in-game menu (Tab) is open reads your mission and loadout.
 
 To name your weapons, open the **Weapons** page, start a mission, press the button and click on Fortnite within
@@ -112,8 +112,9 @@ python screen_tracker.py --notify-test    # show a test desktop notification
 
 ## How it works
 
-1. Every 30 seconds (8 while a mission may be ending) it takes a screenshot **in memory** and reads small parts of it
-   with OCR. These check screenshots are never saved or posted.
+1. About once a second it reads the screen **in memory** for results and reward screens; other mission checks run every
+   30 seconds (8 while a mission may be ending). These frames are never saved or posted. If mission clips are on, the
+   last 20 seconds are also held in memory and posted as a video after a victory or defeat.
 2. A mission is recognised from the mission timer, the mission name at the top of the objectives bar, the loading
    screen, or the in-game Objectives tab. It must show up in two checks in a row.
 3. The mission gets an id. It is closed once, by the victory or defeat screen, and a closed mission can never be
@@ -146,13 +147,11 @@ it.** [`config.example.json`](config.example.json) lists every option with its d
 | A shortcut does not work | Another program uses it. The startup notification names it; change it in Settings. |
 | No notifications in game | Windows may hide them while you play (Focus assist / Do not disturb). |
 
-## Build an .exe (optional)
+## Get the .exe
 
-```powershell
-build_app.bat
-```
-
-This creates `dist\Storm Shield\Storm Shield.exe`. Your own settings and webhook are **not** copied into the build.
+GitHub builds `Storm Shield.exe` on every push to `main`: open **Actions**, choose **Build app**, open the newest run and
+download **Storm Shield** under *Artifacts*. Put the .exe in its own folder, because it saves its settings next to
+itself. Tesseract still has to be installed. To build it on your own PC instead, run `build_app.bat`.
 
 ## Development
 
@@ -171,7 +170,7 @@ pytest
 ## Privacy and safety
 
 - Everything runs on your PC. The only thing sent anywhere is what the tracker posts to **your** Discord webhook: text,
-  the results screen after a mission, and the periodic progress screenshot. Check what is visible on your screen before
+  the results screen and a short clip after a mission, and the periodic progress screenshot. Check what is visible on your screen before
   leaving the periodic screenshot on.
 - Anyone with your webhook URL can post in your channel. If it leaks, delete the webhook in Discord and make a new one.
 

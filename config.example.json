@@ -214,5 +214,13 @@
     "status": "ctrl+alt+shift+i",
     "scan": "ctrl+alt+shift+l",
     "quit": "ctrl+alt+shift+q"
-  }
+  },
+  "live_check_seconds": 1.0,
+  "record_clips": true,
+  "clip_seconds": 20,
+  "clip_after_seconds": 5,
+  "clip_fps": 10,
+  "clip_width": 1280,
+  "track_when_tabbed_out": true,
+  "ping": "@everyone"
 }

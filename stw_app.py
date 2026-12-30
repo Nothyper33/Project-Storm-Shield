@@ -53,7 +53,11 @@ SETTINGS = [
         ("fast_check_every_seconds", "Check faster while a mission may be ending (seconds)", "int",
          {"min": 2, "help": "Used when the in-mission screen disappears and on the results screens. Set it equal to the "
                             "normal value to turn this off."}),
-        ("only_when_fortnite_focused", "Only check while Fortnite is the active window", "bool", {}),
+        ("live_check_seconds", "Live watching: read the screen every (seconds)", "float",
+         {"min": 0.3, "help": "Results and reward screens are caught at this speed. Higher = less CPU."}),
+        ("track_when_tabbed_out", "Keep tracking while tabbed out", "bool",
+         {"help": "Captures only the Fortnite window. It can't be minimised."}),
+        ("only_when_fortnite_focused", "If that is off: only check while Fortnite is the active window", "bool", {}),
         ("monitor", "Monitor number", "int", {"min": 1, "help": "1 = your main monitor."}),
         ("max_mission_minutes", "A mission can't last longer than (minutes)", "int",
          {"min": 10, "help": "Anything older is treated as left over from an earlier session and is not counted."}),
@@ -73,7 +77,17 @@ SETTINGS = [
         ("recount_guard_minutes", "Ignore a results screen if a mission was counted less than this long ago (minutes)", "int",
          {"min": 0, "help": "Only used if a mission start was never seen."}),
     ]),
+    ("Mission clips", [
+        ("record_clips", "Post a short video when a mission ends", "bool",
+         {"help": "The last seconds are held in memory. The file is deleted once it is sent."}),
+        ("clip_seconds", "Clip length (seconds)", "int", {"min": 5}),
+        ("clip_after_seconds", "Seconds recorded after the results screen appears", "int", {"min": 0}),
+        ("clip_fps", "Frames per second", "int", {"min": 2}),
+        ("clip_width", "Clip width (pixels)", "int", {"min": 320}),
+    ]),
     ("Screenshots", [
+        ("ping", "Newest screenshot or clip pings", "text",
+         {"help": "@everyone, your Discord user ID (a long number), or empty for no pings."}),
         ("screenshot_every_minutes", "Post a progress screenshot every (minutes)", "int",
          {"min": 0, "help": "0 = off. These are the only periodic screenshots posted to Discord."}),
         ("attach_result_screenshot", "Attach the results screen to the mission-complete message", "bool", {}),
@@ -251,7 +265,7 @@ class Field:
 # ---------------------------------------------------------------- the window
 class App(tk.Tk):
     def _set_icon(self):
-        folder = os.path.join(st.BASE, "assets")
+        folder = os.path.join(st.RES, "assets")
         try:
             if sys.platform == "win32":
                 self.iconbitmap(default=os.path.join(folder, "icon.ico"))       # default= covers dialogs too

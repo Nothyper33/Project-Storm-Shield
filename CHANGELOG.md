@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+- Live watching: the screen is read about once a second, so results and reward screens are picked up right away.
+- Mission clips: a short video is posted after a victory or defeat, then deleted from your PC.
+- The dashboard is now the newest message, at the bottom of the channel.
+- Only the newest screenshot or clip pings.
+- Tracks Fortnite while you are tabbed out (not while minimised).
+- New dependency: run `pip install -r requirements.txt` again.
+
 ## 1.1.0
 - The app has its own icon.
 - The hero role (Constructor, Outlander, Soldier, Ninja) is recognised from the icon in front of the hero name.

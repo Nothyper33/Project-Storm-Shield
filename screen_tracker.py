@@ -29,8 +29,12 @@ import pytesseract
 import requests
 from PIL import Image, ImageOps
 
+from recorder import Recorder, write_clip
+from wincap import GameWindow
+
 # Settings, state and screenshots live next to the script (or next to the .exe when packaged).
 BASE = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+RES = getattr(sys, "_MEIPASS", BASE)             # files packed inside the .exe (icons)
 CONFIG_FILE = os.path.join(BASE, "config.json")
 STATE_FILE = os.path.join(BASE, "screen_state.json")
 WEAPON_FILE = os.path.join(BASE, "weapons.json")
@@ -127,6 +131,14 @@ DEFAULT_CONFIG = {
     "start_confirm_checks": 2,          # checks in a row that must show a mission before it counts as started
     "bypass_seconds": 120,              # after a mission, the lobby must be seen before a new one starts (unless this long)
     "duplicate_window_minutes": 5,      # the same mission in the same zone is not counted twice within this time
+    "live_check_seconds": 1.0,          # live watching: how often the screen is read for results and banners
+    "record_clips": True,               # post a short video when a mission ends in victory or defeat
+    "clip_seconds": 20,                 # length of the clip (held in memory until the mission ends)
+    "clip_after_seconds": 5,            # how much of the clip comes after the results screen is seen
+    "clip_fps": 10,
+    "clip_width": 1280,
+    "track_when_tabbed_out": True,      # capture the Fortnite window itself, even when something covers it
+    "ping": "@everyone",                # who the newest screenshot/clip pings: @everyone, a user ID, or "" for nobody
     "only_when_fortnite_focused": True, # only check/send screenshots while Fortnite is the active window
     "screenshot_every_minutes": 5,      # progress screenshot POSTED to Discord (0 = off)
     "attach_result_screenshot": True,   # attach the results screen to the mission-complete message
@@ -161,7 +173,7 @@ DEFAULT_STATE = {
     "learned": [],        # mission names learned from results screens
     "wins": 0, "losses": 0, "unknown": 0, "seconds": 0, "by_type": {},
     "last": None, "level": None, "hero": None, "cand": {},
-    "quests": 0, "last_banner": None, "weapon_secs": {},
+    "quests": 0, "last_banner": None, "weapon_secs": {}, "last_ping": None,
 }
 
 
@@ -354,7 +366,7 @@ def role_icons():
     if _role_icons is None:
         _role_icons = {}
         for role in ROLES:
-            path = os.path.join(BASE, "assets", "roles", role + ".png")
+            path = os.path.join(RES, "assets", "roles", role + ".png")
             if os.path.isfile(path):
                 m = _whiteness(Image.open(path))
                 ys, xs = np.where(m > 0.5)
@@ -641,7 +653,7 @@ def cleanup(cfg):
     removed = 0
     for f in os.listdir(SHOT_DIR):
         p = os.path.join(SHOT_DIR, f)
-        if f.lower().endswith((".jpg", ".png")) and os.path.isfile(p) and os.path.getmtime(p) < cutoff:
+        if f.lower().endswith((".jpg", ".png", ".mp4")) and os.path.isfile(p) and os.path.getmtime(p) < cutoff:
             try:
                 os.remove(p)
                 removed += 1
@@ -903,31 +915,80 @@ def dashboard_embed(state):
             "footer": {"text": "Auto-updated from screen"},
             "timestamp": datetime.now(timezone.utc).isoformat()}
 
-def upsert_dashboard(webhook, state):
+SILENT = 4096   # Discord's "don't notify" message flag
+
+def upsert_dashboard(webhook, state, bottom=False):
+    """Edit the dashboard where it is, or with bottom=True repost it (silently) as the newest message."""
     body = {"embeds": [dashboard_embed(state)], "allowed_mentions": {"parse": []}}
     mid = state.get("dashboard_id")
-    if mid:
+    if mid and not bottom:
         r = requests.patch(f"{webhook}/messages/{mid}", json=body, timeout=15)
         if r.status_code != 404:
             r.raise_for_status()
             return
-    r = requests.post(f"{webhook}?wait=true", json=body, timeout=15)  # returns the message ID
+    r = requests.post(f"{webhook}?wait=true", json={**body, "flags": SILENT}, timeout=15)  # returns the message ID
     r.raise_for_status()
     state["dashboard_id"] = r.json()["id"]
+    if mid and bottom:                              # delete the old one only once the new one is up
+        requests.delete(f"{webhook}/messages/{mid}", timeout=15)
 
-def post_embed(webhook, embed, image_path=None):
-    embed = dict(embed)
-    payload = {"embeds": [embed], "allowed_mentions": {"parse": []}}
-    if image_path:
-        name = os.path.basename(image_path)
-        embed["image"] = {"url": f"attachment://{name}"}
-        with open(image_path, "rb") as fh:
-            r = requests.post(webhook, data={"payload_json": json.dumps(payload)},
-                              files={"files[0]": (name, fh, "image/jpeg")}, timeout=60)
+def mention(ping):
+    """The text and Discord permission for one ping setting. Anything unrecognised pings nobody."""
+    ping = str(ping or "").strip()
+    if ping in ("@everyone", "everyone"):
+        return "@everyone", {"parse": ["everyone"]}
+    user = re.sub(r"\D", "", ping)
+    if len(user) >= 15:
+        return f"<@{user}>", {"users": [user]}
+    return "", {"parse": []}
+
+def send(webhook, payload, path=None):
+    """Post one message and return its ID."""
+    url = f"{webhook}?wait=true"
+    if path:
+        kind = "video/mp4" if path.endswith(".mp4") else "image/jpeg"
+        with open(path, "rb") as fh:
+            r = requests.post(url, data={"payload_json": json.dumps(payload)},
+                              files={"files[0]": (os.path.basename(path), fh, kind)}, timeout=120)
     else:
-        r = requests.post(webhook, json=payload, timeout=15)
+        r = requests.post(url, json=payload, timeout=15)
     r.raise_for_status()
+    return r.json()["id"]
 
+def publish(webhook, state, cfg, text="", embed=None, path=None, ping=False):
+    """Post a message. With ping=True it pings, and the ping is removed from the one that pinged before."""
+    who, allowed = mention(cfg["ping"]) if ping else ("", {"parse": []})
+    payload = {"content": " ".join(x for x in (who, text) if x), "allowed_mentions": allowed}
+    if embed:
+        embed = dict(embed)
+        if path:
+            embed["image"] = {"url": f"attachment://{os.path.basename(path)}"}
+        payload["embeds"] = [embed]
+    mid = send(webhook, payload, path)
+    if ping:
+        old = state.get("last_ping")
+        state["last_ping"] = {"id": mid, "text": text} if who else None
+        if old:
+            try:
+                requests.patch(f"{webhook}/messages/{old['id']}",
+                               json={"content": old["text"], "allowed_mentions": {"parse": []}}, timeout=15)
+            except requests.RequestException:
+                pass
+
+def urgent_key(obs, state):
+    """What on this frame can't wait for the next mission check (it may be gone by then). "" = nothing."""
+    parts = []
+    if obs.get("result") and state["phase"] != "results":
+        parts.append(f"result:{obs['result']}")
+    if obs.get("banner") in ("quest", "alert"):
+        parts.append(f"banner:{obs['banner']}:{obs.get('banner_text')}")
+    if obs.get("fast_start") and not state.get("session"):
+        parts.append(f"loading:{obs.get('loading_name')}")
+    if obs.get("loadout"):
+        parts.append(f"loadout:{obs['loadout']}")
+    if obs.get("objectives"):
+        parts.append(f"objectives:{obs['objectives']}")
+    return "|".join(parts)
 
 # ---------- calibration output ----------
 def describe(img, cfg):
@@ -1070,6 +1131,8 @@ class Tracker:
         self.status = "stopped"                 # stopped / running / paused / waiting for Fortnite
         self.last_sig, self.last_shot, self.last_clean = "", 0.0, 0.0
         self.last_hud, self.last_status, self.hud_now, self.seen_fortnite = None, time.time(), True, False
+        self.next_logic, self.last_urgent, self.recorder = 0.0, "", None
+        self.window, self.discord = None, threading.RLock()
 
     def command(self, name):
         self.cmds.put(name)
@@ -1085,18 +1148,60 @@ class Tracker:
     def run(self):
         self.running, self.paused, self.status = True, False, "running"
         try:
+            if self.cfg["track_when_tabbed_out"] and os.name == "nt":
+                try:
+                    self.window = GameWindow()
+                except Exception as e:
+                    self.log(f"Can't track while tabbed out ({e}). Tracking only while Fortnite is in front.")
+            if self.cfg["record_clips"]:
+                self.recorder = Recorder(self.cfg, self._picture, self.log)
+                self.recorder.start()
             with (getattr(mss, "MSS", None) or mss.mss)() as sct:
                 self._loop(sct)
         finally:
+            if self.recorder:
+                self.recorder.stop()
+            if self.window:
+                self.window.stop()
             self.running, self.status = False, "stopped"
             save_state(self.state)
             notify("STW Tracker stopped", "No longer tracking.", self.cfg)
             self.log("Stopped.")
 
+    def _picture(self, sct):
+        """The game's picture, or None when there is nothing that may be read or recorded."""
+        if self.paused:
+            return None
+        if self.window:                              # only ever the Fortnite window, tabbed out or not
+            return self.window.grab()
+        if self.cfg["only_when_fortnite_focused"]:
+            title = foreground_title()
+            if title is None or "fortnite" not in title.lower():
+                return None
+        return grab(sct, self.cfg)
+
+    def _clip(self, text):
+        """Wait for the end of the clip, encode it, post it and delete it. Runs beside the tracker."""
+        rec = self.recorder
+        if rec.stopping.wait(self.cfg["clip_after_seconds"]):
+            return
+        try:
+            path = write_clip(rec.snapshot(), os.path.join(SHOT_DIR, f"clip_{time.strftime('%Y%m%d_%H%M%S')}.mp4"))
+            if not path:
+                self.log("No clip to send.")
+                return
+            with self.discord:
+                publish(self.webhook, self.state, self.cfg, f"🎬 {text}", path=path, ping=True)
+                upsert_dashboard(self.webhook, self.state, bottom=True)
+            os.remove(path)
+            self.log("Mission clip sent.")
+        except Exception as e:                   # a failed upload stays on disk until the normal cleanup
+            self.log(f"Couldn't send the clip: {e}")
+
     def _loop(self, sct):
         cfg, state = self.cfg, self.state
         try:
-            upsert_dashboard(self.webhook, state)
+            upsert_dashboard(self.webhook, state, bottom=True)
         except Exception as e:
             self.log(f"Couldn't reach Discord with that webhook: {e}")
             return
@@ -1105,8 +1210,9 @@ class Tracker:
         self.last_status = time.time()
         while self.running:
             try:
+                began = time.time()
                 self._tick(sct)
-                self._wait(self._interval(), sct)
+                self._wait(max(0.1, self.cfg["live_check_seconds"] - (time.time() - began)), sct)
             except KeyboardInterrupt:
                 self.running = False
             except Exception as e:               # keep running through hiccups (network, OCR)
@@ -1120,9 +1226,8 @@ class Tracker:
     def _tick(self, sct):
         cfg, state, webhook, log = self.cfg, self.state, self.webhook, self.log
         now = time.time()
-        title = foreground_title()
-        self.focused = focused = (not cfg["only_when_fortnite_focused"]) or \
-                                 (title is not None and "fortnite" in title.lower())
+        full = self._picture(sct)                               # check frame: held in memory only
+        self.focused = focused = full is not None
         if self.paused:
             self.status = "paused"
         elif focused:
@@ -1130,8 +1235,14 @@ class Tracker:
             if not self.seen_fortnite:
                 notify("Fortnite detected", "Tracking is active.", cfg)
                 self.seen_fortnite = True
-            full = grab(sct, cfg)                                   # check frame: held in memory only
             obs = observe(full, cfg, state, now)
+            # The screen is read all the time, but the mission logic counts checks ("seen twice in a row"),
+            # so it keeps its own slower pace unless something short-lived is on screen.
+            key = urgent_key(obs, state)
+            urgent = bool(key) and key != self.last_urgent
+            self.last_urgent = key
+            if not urgent and now < self.next_logic:
+                return
             self.hud_now = obs["hud"]
             if self.debug:
                 log(f"{time.strftime('%H:%M:%S')} {state['phase']} {({k: v for k, v in obs.items() if v})}")
@@ -1146,30 +1257,39 @@ class Tracker:
                 self.last_hud = now
             else:
                 self.last_hud = None
+            dirty = False                                           # True: the dashboard is no longer last
             for e in events:
                 if e["type"] == "note":                             # log only, never posted
                     log(e["text"])
                     continue
                 path = save_shot(full, cfg, "result") \
                     if e.get("shot") == "current" and cfg["attach_result_screenshot"] else None
-                post_embed(webhook, {"description": e["text"], "color": e["color"]}, path)
+                with self.discord:
+                    publish(webhook, state, cfg, embed={"description": e["text"], "color": e["color"]}, path=path)
+                    dirty = True
                 log(e["text"])
+                if e["type"] == "end" and e.get("shot") == "current" and self.recorder:
+                    threading.Thread(target=self._clip, args=(e["text"],), daemon=True).start()
             every = cfg["screenshot_every_minutes"]
             if every and now - self.last_shot >= every * 60:        # the only periodic screenshot that is posted
                 path = save_shot(full, cfg, "progress")
                 played = state["wins"] + state["losses"] + state["unknown"]
-                post_embed(webhook, {"description": f"📸 Progress snapshot · {played} missions played",
-                                     "color": 0x7B5CFF}, path)
+                with self.discord:
+                    publish(webhook, state, cfg, embed={"description": f"📸 Progress snapshot · {played} missions played",
+                                                        "color": 0x7B5CFF}, path=path, ping=True)
+                    dirty = True
                 self.last_shot = now
             sig = json.dumps(dashboard_embed(state)["fields"], sort_keys=True)
-            if sig != self.last_sig:
-                upsert_dashboard(webhook, state)
+            if dirty or sig != self.last_sig:
+                with self.discord:
+                    upsert_dashboard(webhook, state, bottom=dirty)
                 self.last_sig = sig
             save_state(state)
+            self.next_logic = now + self._interval()
         else:
             self.status = "waiting for Fortnite"
             if self.debug:
-                log(f"Skipping: active window is {title!r}")
+                log("Skipping: Fortnite is closed, minimised or not visible.")
         if now - self.last_clean >= 60:
             n = cleanup(cfg)
             if n and self.debug:
@@ -1206,8 +1326,15 @@ class Tracker:
             notify("STW Tracker " + ("paused" if self.paused else "resumed"),
                    "Not reading the screen." if self.paused else "Tracking again.", cfg)
         elif cmd == "screenshot":
-            path = save_shot(grab(sct, cfg), cfg, "manual")
-            post_embed(webhook, {"description": "📸 Manual snapshot", "color": 0x7B5CFF}, path)
+            img = self._picture(sct)
+            if img is None:
+                self.log("No snapshot: Fortnite isn't visible, or the tracker is paused.")
+                return
+            path = save_shot(img, cfg, "manual")
+            with self.discord:
+                publish(webhook, state, cfg, embed={"description": "📸 Manual snapshot", "color": 0x7B5CFF},
+                        path=path, ping=True)
+                upsert_dashboard(webhook, state, bottom=True)
             self.log("Manual snapshot sent.")
             notify("Snapshot sent", "Posted to your Discord channel.", cfg)
         elif cmd == "dashboard":
@@ -1220,6 +1347,7 @@ class Tracker:
                    status_line(state, self.focused, self.paused), cfg)
         elif cmd == "scan" and not self.paused:
             self.log("Checking the screen now.")
+            self.next_logic = 0
             self._tick(sct)
         elif cmd == "reset_stats":
             reset_stats(state)

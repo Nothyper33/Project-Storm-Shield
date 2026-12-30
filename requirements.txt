@@ -3,3 +3,5 @@ numpy
 Pillow
 pytesseract
 requests
+imageio-ffmpeg
+windows-capture; sys_platform == 'win32'
