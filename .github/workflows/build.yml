@@ -1,0 +1,22 @@
+name: Build app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - run: pyinstaller --noconfirm --onefile --noconsole --name "Storm Shield" --icon assets/icon.ico --add-data "assets;assets" --collect-binaries imageio_ffmpeg --collect-all windows_capture stw_app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Storm Shield
+          path: dist/Storm Shield.exe
+          if-no-files-found: error
