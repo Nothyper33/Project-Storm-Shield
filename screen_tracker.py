@@ -178,7 +178,7 @@ DEFAULT_STATE = {
     "learned": [],        # mission names learned from results screens
     "wins": 0, "losses": 0, "unknown": 0, "seconds": 0, "by_type": {},
     "last": None, "level": None, "hero": None, "cand": {},
-    "quests": 0, "last_banner": None, "weapon_secs": {}, "last_ping": None, "endurance": None, "endurance_last": None,
+    "quests": 0, "last_banner": None, "weapon_secs": {}, "last_ping": None, "endurance": None, "endurance_last": None, "endurance_stats": None, "endurance_seen": None,
 }
 
 
@@ -226,7 +226,8 @@ def reset_transient(state):
     state["cand"] = {}
 
 def reset_stats(state):
-    state.update(wins=0, losses=0, unknown=0, seconds=0, by_type={}, last=None, quests=0, weapon_secs={}, sessions=[])
+    state.update(wins=0, losses=0, unknown=0, seconds=0, by_type={}, last=None, quests=0, weapon_secs={}, sessions=[],
+                 endurance_last=None, endurance_stats=None)
 
 def load_weapons():
     return json.load(open(WEAPON_FILE)) if os.path.exists(WEAPON_FILE) else {}

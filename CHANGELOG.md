@@ -1,7 +1,13 @@
 # Changelog
 
-## 1.2.5\\n- Endurance Watch: wave progress, wargame warnings, knocked-down pings and a run summary.\\n\\n## 1.2.5
+## 1.3.0
+- New Endurance tab with run stats.
+- Fixed: one misread wave number (such as 11 for 1) no longer sticks.
+- Warns when an amplifier is about to be attacked.
+- Update.exe: downloads the newest release over your old app.
 
+## 1.2.5
+- Endurance Watch: wave progress, wargame warnings, knocked-down pings and a run summary.
 - Live watching: the screen is read about once a second, so results and reward screens are picked up right away.
 - Mission clips: a short video is posted after a victory or defeat, then deleted from your PC.
 - The dashboard is now the newest message, at the bottom of the channel.

@@ -22,7 +22,7 @@ from PIL import ImageTk
 import screen_tracker as st
 
 APP_TITLE = "Project Storm Shield"
-APP_VERSION = "1.2.5"
+APP_VERSION = "1.3.0"
 
 PALETTES = {
     "dark": dict(bg="#12101c", side="#0c0a14", card="#1b1829", card2="#252135", hover="#2f2a45", border="#2d2944",
@@ -34,6 +34,7 @@ PALETTES = {
 }
 
 PAGES = [("Dashboard", "Live progress from your game"),
+         ("Endurance", "Your Storm Shield Endurance runs"),
          ("Settings", "Everything the tracker can do, in one place"),
          ("Advanced", "Screen areas the tracker reads"),
          ("Weapons", "Teach the tracker your weapons"),
@@ -310,6 +311,7 @@ class App(tk.Tk):
         self.nb = ttk.Notebook(main, style="Hidden.TNotebook")
         self.nb.grid(row=1, column=0, sticky="nsew", padx=(24, 12), pady=(6, 14))
         self._build_dashboard()
+        self._build_endurance()
         self._build_settings()
         self._build_advanced()
         self._build_weapons()
@@ -567,6 +569,55 @@ class App(tk.Tk):
         foot = tk.Frame(inner, bg=c["bg"])
         foot.pack(fill="x", pady=(0, 18))
         ttk.Button(foot, text="Reset stats…", command=self.reset_stats).pack(side="right")
+
+    # ---- endurance
+    def _build_endurance(self):
+        c = self.c
+        tab, inner, _ = self._scroll_page("Endurance")
+        self.end_stat = {}
+        rows = [[("runs", "Runs"), ("completed", "Completed (30/30)"), ("time", "Time watched"), ("best_wave", "Best wave")],
+                [("waves", "Waves survived"), ("knocks", "Times knocked down"), ("best_score", "Best team score"),
+                 ("rewards", "Rewards earned (WIP)")]]
+        for tiles_in_row in rows:
+            tiles = tk.Frame(inner, bg=c["bg"])
+            tiles.pack(fill="x", pady=(0, 14))
+            for i, (key, caption) in enumerate(tiles_in_row):
+                tiles.columnconfigure(i, weight=1, uniform="etile")
+                outer, body = self.card(tiles, pad=(14, 12))
+                outer.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 7, 0 if i == 3 else 7))
+                val = tk.Label(body, text="-", bg=c["card"], fg=c["text"], font=self.f["tile"], anchor="w")
+                val.pack(fill="x")
+                tk.Label(body, text=caption, bg=c["card"], fg=c["muted"], font=self.f["small"], anchor="w").pack(fill="x")
+                self.end_stat[key] = val
+        outer, body = self.card(inner, "Current run")
+        outer.pack(fill="x", pady=(0, 14))
+        self.end_now = self.label(body, "-", font=self.f["base"])
+        self.end_now.pack(fill="x")
+        outer, body = self.card(inner, "Recent runs", "The last 10 runs the tracker watched.")
+        outer.pack(fill="x", pady=(0, 14))
+        cols = ("date", "waves", "time", "knocks", "score")
+        self.end_recent = ttk.Treeview(body, columns=cols, show="headings", height=10)
+        for col, text, w in (("date", "Ended", 170), ("waves", "Waves", 90), ("time", "Time", 110),
+                             ("knocks", "Knocked down", 120), ("score", "Team score", 130)):
+            self.end_recent.heading(col, text=text, anchor="w")
+            self.end_recent.column(col, width=w, anchor="w")
+        self.end_recent.pack(fill="x")
+
+    def _show_endurance(self, s):
+        data = s.get("endurance_stats") or {}
+        for key in ("runs", "completed", "best_wave", "waves", "knocks"):
+            self.end_stat[key].config(text=str(data.get(key, 0)))
+        self.end_stat["time"].config(text=short_dur(data.get("seconds", 0)))
+        self.end_stat["best_score"].config(text=data.get("best_score") or "-")
+        self.end_stat["rewards"].config(text="Soon")
+        run = s.get("endurance")
+        self.end_now.config(text=f"Wave {run['wave']}/30 · {run['done']} completed · knocked down {run['knocks']}×"
+                            if run else "No run in progress.")
+        self.end_recent.delete(*self.end_recent.get_children())
+        for h in reversed(data.get("history", [])):
+            self.end_recent.insert("", "end", values=(time.strftime("%d %b %H:%M", time.localtime(h["end"])),
+                                                      f"{h['waves']}/30", st.fmt_dur(h["seconds"]), h["knocks"],
+                                                      h["score"] or "-"))
 
     def _render_shortcuts(self):
         c = self.c
@@ -982,6 +1033,7 @@ class App(tk.Tk):
         self.after(500, self.poll)
 
     def _show_state(self, s):
+        self._show_endurance(s)
         played = s["wins"] + s["losses"] + s["unknown"]
         self.stat["level"].config(text=str(s["level"] or "-"))
         self.stat["played"].config(text=str(played))
