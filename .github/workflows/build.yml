@@ -15,8 +15,11 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt pyinstaller
       - run: pyinstaller --noconfirm --onefile --noconsole --name "Storm Shield" --icon assets/icon.ico --add-data "assets;assets" --collect-binaries imageio_ffmpeg --collect-all windows_capture stw_app.py
+      - run: pyinstaller --noconfirm --onefile --noconsole --name "Update" --icon assets/icon.ico updater.py
       - uses: actions/upload-artifact@v4
         with:
           name: Storm Shield
-          path: dist/Storm Shield.exe
+          path: |
+            dist/Storm Shield.exe
+            dist/Update.exe
           if-no-files-found: error
