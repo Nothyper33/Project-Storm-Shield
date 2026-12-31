@@ -1,5 +1,7 @@
 """Update.exe: put it next to Storm Shield.exe and run it to get the newest release. Settings are not touched."""
-import hashlib, json, os, sys, urllib.request
+import hashlib, json, os, ssl, sys, urllib.request
+
+import truststore
 
 RELEASES = "https://api.github.com/repos/Nothyper33/Project-Storm-Shield/releases"
 TITLE = "Storm Shield updater"
@@ -21,7 +23,10 @@ def sha256(path):
 
 
 def fetch(url):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "StormShieldUpdater"}), timeout=60)
+    # Windows checks the certificate itself. Python's own check can fail on an old, expired one that Windows skips.
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "StormShieldUpdater"}),
+                                  timeout=60, context=context)
 
 
 def download(asset, path, progress=lambda done: None):
@@ -75,7 +80,8 @@ def main():
         os.replace(target + ".new", target)
         messagebox.showinfo(TITLE, f"Updated to {tag}. You can open Storm Shield now.")
     except Exception as e:
-        messagebox.showerror(TITLE, f"Update failed: {e}")
+        hint = "\n\nCheck that your PC's date and time are correct." if "CERTIFICATE" in str(e) else ""
+        messagebox.showerror(TITLE, f"Update failed: {e}{hint}")
 
 
 if __name__ == "__main__":
