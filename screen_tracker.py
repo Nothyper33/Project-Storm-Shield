@@ -31,7 +31,7 @@ from PIL import Image, ImageOps
 
 import endurance
 from recorder import Recorder, write_clip
-from wincap import GameWindow
+import wincap
 
 # Settings, state and screenshots live next to the script (or next to the .exe when packaged).
 BASE = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
@@ -1142,6 +1142,7 @@ class Tracker:
         self.last_hud, self.last_status, self.hud_now, self.seen_fortnite = None, time.time(), True, False
         self.next_logic, self.last_urgent, self.recorder = 0.0, "", None
         self.window, self.discord = None, threading.RLock()
+        self.problem, self.logged_problem = "", None
 
     def command(self, name):
         self.cmds.put(name)
@@ -1159,7 +1160,7 @@ class Tracker:
         try:
             if self.cfg["track_when_tabbed_out"] and os.name == "nt":
                 try:
-                    self.window = GameWindow()
+                    self.window = wincap.GameWindow()
                 except Exception as e:
                     self.log(f"Can't track while tabbed out ({e}). Tracking only while Fortnite is in front.")
             if self.cfg["record_clips"]:
@@ -1181,12 +1182,23 @@ class Tracker:
         """The game's picture, or None when there is nothing that may be read or recorded."""
         if self.paused:
             return None
-        if self.window:                              # only ever the Fortnite window, tabbed out or not
-            return self.window.grab()
-        if self.cfg["only_when_fortnite_focused"]:
-            title = foreground_title()
-            if title is None or "fortnite" not in title.lower():
+        if os.name == "nt":
+            hwnd = wincap.find_fortnite()
+            front = wincap.is_in_front(hwnd)
+        else:
+            hwnd, front = None, "fortnite" in (foreground_title() or "").lower()
+        if self.window:                              # the Fortnite window itself, tabbed out or not
+            img = self.window.grab(hwnd)
+            self.problem = self.window.problem
+            if img is not None and not (front and img.getbbox() is None):
+                return img
+            if not front:
                 return None
+            return grab(sct, self.cfg)               # backup: the game is in front, so the screen is the game
+        if not front and (self.cfg["only_when_fortnite_focused"] or self.cfg["track_when_tabbed_out"]):
+            self.problem = "Fortnite isn't the active window"
+            return None
+        self.problem = ""
         return grab(sct, self.cfg)
 
     def _endurance(self, img, now):
@@ -1285,6 +1297,13 @@ class Tracker:
         now = time.time()
         full = self._picture(sct)                               # check frame: held in memory only
         self.focused = focused = full is not None
+        problem = "" if focused or self.paused else self.problem
+        if problem != self.logged_problem:                      # say why, once per change
+            if problem:
+                log(f"Not tracking: {problem}.")
+            elif focused:
+                log(f"Reading Fortnite ({full.width}x{full.height}).")
+            self.logged_problem = problem
         if self.paused:
             self.status = "paused"
         elif focused:

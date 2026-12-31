@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+- Fortnite is found by its program name, not only its window title.
+- If window capture fails while Fortnite is in front, the screen is read instead.
+- A frozen capture restarts itself.
+- The Log says why when the game can't be read.
+
 ## 1.3.0
 - New Endurance tab with run stats.
 - Fixed: one misread wave number (such as 11 for 1) no longer sticks.

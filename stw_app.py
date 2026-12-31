@@ -22,7 +22,7 @@ from PIL import ImageTk
 import screen_tracker as st
 
 APP_TITLE = "Project Storm Shield"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 
 PALETTES = {
     "dark": dict(bg="#12101c", side="#0c0a14", card="#1b1829", card2="#252135", hover="#2f2a45", border="#2d2944",
